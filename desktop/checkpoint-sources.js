@@ -40,7 +40,7 @@ const ACTIVITIES = {
   deepStoneCrypt: { code: 'dsc', encounters: { cryptsecurity: '1', atraks: '2', descent: '3', taniks: '4', chest2: 'chest2' } },
   warlordsRuin: { code: 'wr', master: true, encounters: { rathil: '1', hefnd: '3', '2': '2', chest: 'chest' } },
   gardenSalvation: { code: 'gos', encounters: { embrace: '1', undergrowth: '2', consecratedmind: '3', sanctifiedmind: '4', chest1: 'chest1', chest2: 'chest2' } },
-  vespersHost: { code: 'vh', master: true, encounters: { '1': '1', '2': '2', '3': '3', chest1: 'chest1', chest2: 'chest2' } },
+  vespersHost: { code: 'vh', master: true, encounters: { '1': '1', '2': '2', '3': '3', raneiks: '2', chest1: 'chest1', chest2: 'chest2' } },
   sunderedDoctrine: { code: 'sd', master: true, encounters: { '1': '1', '2': '2', '3': '3', chest1: 'chest1', chest2: 'chest2' } },
   equilibrium: { code: 'e', encounters: { chest2: 'chest2' } },
   pInsurrection: { code: 'p-insurrection', encounters: { insurrectionprime: 'insurrectionprime', calus: 'calus', morgeth: 'morgeth' } },
@@ -67,8 +67,9 @@ const CHANNEL_ENCOUNTERS = {
     ghostsDeep: { boss: 'boss', simmumah: 'boss' },
     lastWish: { shurochi: 'shuro-chi', '2': 'shuro-chi' },
     gardenSalvation: { sanctifiedmind: 'sanctified' },
-    vaultGlass: { confluxes: 'confluxes' },
-    crotasEnd: { abyss: 'abyss', hallway: 'hallway' }
+    vaultGlass: { confluxes: 'confluxes', gatekeeper: 'gatekeeper' },
+    crotasEnd: { abyss: 'abyss', hallway: 'hallway' },
+    sunderedDoctrine: { chest1: 'chest1', chest2: 'chest2' }
   },
   destiny2checkpoints: {
     rootNightmares: { nezarec: 'nezarec' },

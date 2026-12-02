@@ -22,6 +22,7 @@ test('formats verified application commands for all seven default channels', () 
     ['luckbot9', 'lastWish', 'LW', 'ShuroChi', 'N', 'lw shuro normal'],
     ['destinycheckpoints', 'rootNightmares', 'RoN', 'Nezarec', 'N', 'ron 4 n'],
     ['travelerschosenteam', 'salvationsEdge', 'SE', 'Verity', 'M', 'se 4 m'],
+    ['travelerschosenteam', 'vespersHost', 'VH', 'Raneiks', 'M', 'vh 2 m'],
     ['d2chests', 'ghostsDeep', 'GotD', 'Boss', 'M', 'gotd boss m'],
     ['destiny2checkpoints', 'pInsurrection', 'P-Insurrection', 'InsurrectionPrime', 'N', 'p-insurrection insurrectionprime n'],
     ['destiny2checkpoints', 'salvationsEdge', 'SE', 'Verity', 'M', 'se verity m'],
@@ -30,6 +31,9 @@ test('formats verified application commands for all seven default channels', () 
     ['soloraidsbot', 'desertPerpetual', 'DesertPerpetual', 'KoregosAEI', 'N', 'Desert Perpetual (Epic) 2 KoregosAEI N'],
     ['d2chests', 'kingsFall', 'KF', 'Ships', 'M', 'kf ships m'],
     ['d2chests', 'crotasEnd', 'CE', 'Hallway', 'M', 'ce hallway m'],
+    ['d2chests', 'vaultGlass', 'VoG', 'Gatekeeper', 'M', 'vog gatekeeper m'],
+    ['d2chests', 'sunderedDoctrine', 'SD', 'Chest1', 'M', 'sd chest1 m'],
+    ['d2chests', 'sunderedDoctrine', 'SD', 'Chest2', 'M', 'sd chest2 m'],
     ['d2chests', 'equilibrium', 'Equilibrium', 'Chest2', 'N', 'e chest2 n']
   ];
   for (const [login, activityId, activityCode, encounterCode, difficultyCode, command] of cases) {

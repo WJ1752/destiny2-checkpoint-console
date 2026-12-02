@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { parseOcrResult } = require('../desktop/vision.js');
 const { hasCheckpointBoard, layoutSections } = require('../desktop/vision-layout.js');
 const { activities } = require('../desktop/vision-data.json');
 
@@ -83,4 +84,27 @@ test('reads the E column on the D2Chests board as Equilibrium', () => {
     'spireWatcher', 'equilibrium', 'warlordsRuin'
   ]);
   assert.ok(!layoutSections(words, 1920, 1080, activities, 'd2checkpoints').some(section => section.activityId === 'equilibrium'));
+});
+
+test('reads numbered checkpoints and distinguishes the two Desert Perpetual columns', () => {
+  const words = [
+    ...row(0.05, [[0.052, 'Checkpoint'], [0.272, 'List']]),
+    ...row(0.13, [[0.04, 'GotD'], [0.26, 'VH'], [0.46, 'VoG']]),
+    ...row(0.16, [[0.04, 'Chestl'], [0.084, '(M)'], [0.26, '2'], [0.27, '(M)'], [0.292, '的'],
+      [0.46, 'Post-TempI'], [0.52, 'ar'], [0.54, '(M)']]),
+    ...row(0.185, [[0.04, '2'], [0.054, '(M)']]),
+    ...row(0.31, [[0.04, 'Desert'], [0.09, 'Perpetual'], [0.15, '(Epic)'], [0.27, 'Desert'], [0.32, 'Perpetual']]),
+    ...row(0.337, [[0.04, '1-KoregosEAl'], [0.27, 'latros']]),
+    ...row(0.36, [[0.04, '2-KoregGAEl']])
+  ];
+  const { reports } = parseOcrResult({ width: 1920, height: 1080, words }, { channel: 'soloraidsbot' });
+  assert.deepEqual(reports.map(({ activityId, encounterCode, difficultyCode }) => [activityId, encounterCode, difficultyCode]), [
+    ['ghostsDeep', 'Chest1', 'M'],
+    ['ghostsDeep', 'Ecthar', 'M'],
+    ['vespersHost', 'Raneiks', 'M'],
+    ['vaultGlass', 'PostTemplar', 'M'],
+    ['desertPerpetual', 'KoregosEAI', 'N'],
+    ['desertPerpetual', 'KoregosAEI', 'N'],
+    ['desertPerpetualStandard', 'Iatros', 'N']
+  ]);
 });

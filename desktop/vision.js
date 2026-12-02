@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { layoutSections, normalizedText, readEncounterLine } = require('./vision-layout');
+const { hasCheckpointBoard, layoutSections, normalizedText, readEncounterLine } = require('./vision-layout');
 const { CHANNELS } = require('./checkpoint-sources');
 
 const DATA_PATH = path.join(__dirname, 'vision-data.json');
@@ -12,6 +12,7 @@ const UNKNOWN_QUEUE = Object.freeze({ queueLength: null, queueStatus: null });
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const OCR_TIMEOUT_MS = 20000;
+const LIVE_LABEL_MARGIN = 0.035;
 const QUEUE_STATUS = /^(?:(?<closed>(?:closed|paused|disabled|not\s+open)\b|已?\s*(?:关闭|關閉|暂停|暫停))|(?:open|opened)\b|已?\s*(?:开放|開放))(?=\s*(?:$|[\p{P}\d]))/iu;
 
 function result(recognized, queue, reports) {
@@ -103,12 +104,21 @@ function wordLines(words, rect, width, height) {
   }
   return groups.map((group) => {
     const ordered = group.words.sort((a, b) => a.center.x - b.center.x);
+    const tokens = [];
+    let text = '';
+    for (const word of ordered) {
+      if (text) text += ' ';
+      const start = text.length;
+      text += word.text.trim().normalize('NFKC');
+      tokens.push({ start, end: text.length, x: word.x });
+    }
     const left = Math.min(...ordered.map((item) => item.x * width));
     const right = Math.max(...ordered.map((item) => (item.x + (item.width || 0)) * width));
     const top = Math.min(...ordered.map((item) => item.y * height));
     const bottom = Math.max(...ordered.map((item) => (item.y + (item.height || 0)) * height));
     return {
-      text: ordered.map((item) => item.text.trim()).join(' '),
+      text,
+      tokens,
       x: left / width,
       y: top / height,
       width: (right - left) / width,
@@ -118,14 +128,14 @@ function wordLines(words, rect, width, height) {
   }).sort((a, b) => a.centerY - b.centerY);
 }
 
-function headerAlias(line, aliases) {
+function headerAlias(line, aliases, exact = false) {
   const text = normalizedText(line.text);
   if (!text) return null;
   for (const alias of aliases || []) {
     const normalizedAlias = normalizedText(alias);
     if (!normalizedAlias) continue;
     // Short activity codes must be exact: e.g. E, ST and CE otherwise match encounter text.
-    if (normalizedAlias.length <= 4 ? text === normalizedAlias : (text === normalizedAlias || text.includes(normalizedAlias))) return alias;
+    if (text === normalizedAlias || (!exact && normalizedAlias.length > 4 && text.includes(normalizedAlias))) return alias;
   }
   return null;
 }
@@ -160,17 +170,12 @@ function extractQueue(words, region, width, height) {
   return { queueLength, queueStatus };
 }
 
-function parseOcrResult(ocrResult, options = {}) {
-  if (!ocrResult || !Number.isFinite(ocrResult.width) || !Number.isFinite(ocrResult.height) || ocrResult.width <= 0 || ocrResult.height <= 0 || !Array.isArray(ocrResult.words)) {
-    return result(false, UNKNOWN_QUEUE, []);
-  }
+function readOcrFrame(ocrResult, words, options, dynamicSections, knownBoard) {
   const { profile } = resolveProfile(options.channel);
   const regionSet = options.isScreenshot === true ? DATA.imageRegions.screenshot : DATA.imageRegions.thumbnail;
   const listRect = getRect(regionSet.list, ocrResult.width, ocrResult.height);
-  const wordsInList = ocrResult.words.filter((word) => typeof word.text === 'string' && isInside(word, listRect, ocrResult.width, ocrResult.height));
-  const queue = extractQueue(ocrResult.words, regionSet.queue, ocrResult.width, ocrResult.height);
-  const dynamicSections = options.isScreenshot === true ? [] :
-    layoutSections(ocrResult.words, ocrResult.width, ocrResult.height, DATA.activities, canonicalChannel(options.channel));
+  const wordsInList = words.filter((word) => typeof word.text === 'string' && isInside(word, listRect, ocrResult.width, ocrResult.height));
+  const queue = extractQueue(words, regionSet.queue, ocrResult.width, ocrResult.height);
   const dynamicCells = dynamicSections.map(section => {
     const [x, y, width, height] = section.box;
     return { section, cell: getRect({ x, y, width, height }, ocrResult.width, ocrResult.height) };
@@ -191,13 +196,12 @@ function parseOcrResult(ocrResult, options = {}) {
   const fallbackWords = dynamicCells.length ? wordsInList.filter(word =>
     !dynamicCells.some(({ cell }) => isInside(word, cell, ocrResult.width, ocrResult.height))) : wordsInList;
   const sectionsSeen = new Set();
-  const reports = [];
-  const progressKeys = new Set();
+  const detections = [];
 
   for (const { section, cell } of [...dynamicCells, ...fallbackCells]) {
     const dynamic = Number.isFinite(section.headerY);
     const lines = wordLines(dynamic ? wordsInList : fallbackWords, cell, ocrResult.width, ocrResult.height);
-    const matchedHeader = dynamic ? null : lines.find(line => headerAlias(line, section.headerAliases) !== null);
+    const matchedHeader = dynamic ? null : lines.find(line => headerAlias(line, section.headerAliases, section.exactHeader) !== null);
     if (!dynamic && !matchedHeader) continue;
     sectionsSeen.add(section);
 
@@ -210,7 +214,10 @@ function parseOcrResult(ocrResult, options = {}) {
 
     for (const line of lines) {
       if (line.centerY <= headerBottom) continue;
-      for (const { entry, master } of readEncounterLine(line, encounterList)) {
+      for (const { entry, master, start } of readEncounterLine(line, encounterList)) {
+        const x = line.tokens.find(token => start >= token.start && start < token.end)?.x ?? line.x;
+        // On the live board each label starts below its own title, even when a neighboring title is unreadable.
+        if (dynamic && knownBoard && x > section.box[0] + LIVE_LABEL_MARGIN) continue;
         const report = {
           ...checkpointNames(section.activityId, entry.encounterCode),
           activityCode,
@@ -218,16 +225,57 @@ function parseOcrResult(ocrResult, options = {}) {
           difficulty: master ? '大师' : '普通',
           difficultyCode: master ? 'M' : 'N'
         };
-        const key = `${report.activityId}/${report.encounterCode}/${report.difficultyCode}`;
-        if (progressKeys.has(key)) continue;
-        progressKeys.add(key);
-        reports.push(report);
+        const checkpoint = `${report.activityId}/${report.encounterCode}`;
+        detections.push({ checkpoint, report, x, y: line.centerY / ocrResult.height });
       }
     }
   }
 
   const recognized = sectionsSeen.size >= (profile.minimumSections || 1) || queue.queueLength !== null || queue.queueStatus !== null;
-  return result(recognized, queue, reports);
+  return { recognized, queue, detections };
+}
+
+function parseOcrResult(ocrResult, options = {}) {
+  if (!ocrResult || !Number.isFinite(ocrResult.width) || !Number.isFinite(ocrResult.height) || ocrResult.width <= 0 || ocrResult.height <= 0 || !Array.isArray(ocrResult.words)) {
+    return result(false, UNKNOWN_QUEUE, []);
+  }
+  const wordSets = [ocrResult.words, ocrResult.alternateWords].filter(Array.isArray);
+  if (options.isScreenshot !== true) {
+    for (const words of [ocrResult.boardWords, ocrResult.alternateBoardWords].filter(Array.isArray)) {
+      const titleSource = wordSets.find(hasCheckpointBoard);
+      if (hasCheckpointBoard(words)) wordSets.push(words);
+      else if (titleSource) wordSets.push([...words, ...titleSource.filter(word => word.y < 0.10 && word.x < 0.5)]);
+    }
+  }
+  const knownBoard = options.isScreenshot !== true && wordSets.some(hasCheckpointBoard);
+  const layouts = wordSets.map(words => options.isScreenshot === true ? [] :
+    layoutSections(words, ocrResult.width, ocrResult.height, DATA.activities, canonicalChannel(options.channel)));
+  const detectedSections = knownBoard ? layouts.flat() : [];
+  const frames = wordSets.map((words, index) => {
+    const sections = layouts[index];
+    // One OCR pass may see the title while another sees the checkpoint text underneath it.
+    for (const section of detectedSections) {
+      if (!sections.some(existing => Math.abs(existing.headerY - section.headerY) < 0.013 &&
+          Math.abs(existing.box[0] - section.box[0]) < 0.025)) sections.push(section);
+    }
+    return readOcrFrame(ocrResult, words, options, sections, knownBoard);
+  });
+  const detections = frames.flatMap(frame => frame.detections);
+  const masterRows = detections.filter(({ report }) => report.difficultyCode === 'M');
+  const reports = new Map();
+  for (const { checkpoint, report, x, y } of detections) {
+    // A second recognizer may recover a missing Master marker on the same line.
+    // Keep a Normal entry when it appears on a separate line.
+    if (report.difficultyCode === 'N' && masterRows.some(row => row.checkpoint === checkpoint &&
+        Math.abs(row.x - x) < 0.025 && Math.abs(row.y - y) < 0.009)) continue;
+    const key = `${checkpoint}/${report.difficultyCode}`;
+    if (!reports.has(key)) reports.set(key, report);
+  }
+  const queue = {
+    queueLength: frames.find(frame => frame.queue.queueLength !== null)?.queue.queueLength ?? null,
+    queueStatus: frames.find(frame => frame.queue.queueStatus !== null)?.queue.queueStatus ?? null
+  };
+  return result(frames.some(frame => frame.recognized), queue, [...reports.values()]);
 }
 
 function resolveWorkerPath() {
@@ -303,14 +351,7 @@ async function recognizeImage(imageBuffer, { channel, isScreenshot = false } = {
   const options = { channel, isScreenshot };
   const preferEnglish = !isScreenshot && CHANNELS.includes(canonicalChannel(channel));
   const ocr = await runWindowsOcr(imageBuffer, preferEnglish);
-  const parsed = parseOcrResult(ocr, options);
-  if (!Array.isArray(ocr.alternateWords)) return parsed;
-  const fallback = parseOcrResult({ ...ocr, words: ocr.alternateWords }, options);
-  // Keep difficulty from the preferred recognizer where both engines found the same checkpoint.
-  const primaryCheckpoints = new Set(parsed.reports.map(report => `${report.activityId}/${report.encounterCode}`));
-  const queue = { queueLength: parsed.queueLength ?? fallback.queueLength, queueStatus: parsed.queueStatus ?? fallback.queueStatus };
-  return result(parsed.recognized || fallback.recognized, queue,
-    [...parsed.reports, ...fallback.reports.filter(report => !primaryCheckpoints.has(`${report.activityId}/${report.encounterCode}`))]);
+  return parseOcrResult(ocr, options);
 }
 
 module.exports = {

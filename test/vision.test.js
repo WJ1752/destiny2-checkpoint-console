@@ -168,3 +168,15 @@ test('reads the new Pantheon progress and the last line of a tall board section'
     ['pInsurrection', 'ConsecratedMind'], ['pCalus', 'Gahlran']
   ]);
 });
+
+test('a second OCR result restores Master on the same row and keeps a separate Normal row', () => {
+  const header = thumbnailWord('GotD', 0.36, 0.253);
+  const boss = thumbnailWord('Boss', 0.361, 0.325, 0.024);
+  const masterMarker = thumbnailWord('(M)', 0.389, 0.325, 0.016);
+  const primary = syntheticOcr([header, boss]);
+  const parse = alternateWords => vision.parseOcrResult({ ...primary, alternateWords }, { channel: 'd2checkpoints' })
+    .reports.map(report => report.difficultyCode);
+
+  assert.deepEqual(parse([header, boss, masterMarker]), ['M']);
+  assert.deepEqual(parse([header, boss, masterMarker, thumbnailWord('Boss', 0.361, 0.349, 0.024)]), ['M', 'N']);
+});

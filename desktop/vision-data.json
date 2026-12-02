@@ -35,7 +35,7 @@
       "encounters": [
         { "encounter": "灾变", "nameSource": "O:908791135", "encounterCode": "Cataclysm", "aliases": ["Cataclysm"] },
         { "encounter": "分裂", "nameSource": "O:908791134", "encounterCode": "Scission", "aliases": ["Scission"] },
-        { "encounter": "宏观世界", "nameSource": "O:908791133", "encounterCode": "Macrocosm", "aliases": ["Macrocosm", "Explicator", "ExpIicator", "Explicator of Planets", "Explicator of Worlds"] },
+        { "encounter": "宏观世界", "nameSource": "O:908791133", "encounterCode": "Macrocosm", "aliases": ["Macrocosm", "Macrocasm", "Explicator", "ExpIicator", "Explicator of Planets", "Explicator of Worlds"] },
         { "encounter": "奈扎雷克", "nameSource": "O:908791132", "encounterCode": "Nezarec", "aliases": ["Nezarec"] },
         { "encounter": "隐藏宝箱", "nameSource": "R:734490740", "encounterCode": "Chest1", "aliases": ["Chest1", "Ches1", "Chest 1"] },
         { "encounter": "隐藏宝箱", "nameSource": "R:734490740", "encounterCode": "Chest2", "aliases": ["Chest2", "Ches2", "Chest 2"] }
@@ -94,7 +94,7 @@
         { "encounter": "大祭司厄诺克鲁", "nameSource": "O:327485355", "encounterCode": "Boss", "aliases": ["Boss"] },
         { "encounter": "隐藏宝箱", "nameSource": "R:734490740", "encounterCode": "Chest1", "aliases": ["Chest1", "Ches1", "Chest 1"] },
         { "encounter": "隐藏宝箱", "nameSource": "R:734490740", "encounterCode": "Chest2", "aliases": ["Chest2", "Ches2", "Chest 2"] },
-        { "encounter": "萨瓦图恩之盾，艾克塔", "nameSource": "O:327485352", "encounterCode": "Ecthar", "aliases": ["Ecthar"] },
+        { "encounter": "萨瓦图恩之盾，艾克塔", "nameSource": "O:327485352", "encounterCode": "Ecthar", "aliases": ["Ecthar", "2"] },
         { "encounter": "大祭司厄诺克鲁", "nameSource": "O:327485355", "encounterCode": "Simmumah", "aliases": ["Simmumah"] },
         { "encounter": "邪魔族仪式", "nameSource": "O:327485353", "encounterCode": "Ritual", "aliases": ["Ritual"] }
       ]
@@ -104,9 +104,9 @@
       "encounters": [
         { "encounter": "伊尔·约特", "nameSource": "O:597303619", "encounterCode": "Deathsinger", "aliases": ["Deathsinger", "Ir Yut"] },
         { "encounter": "欧里克斯之子，克洛塔", "nameSource": "O:597303618", "encounterCode": "Crota", "aliases": ["Crota"] },
-        { "encounter": "深渊", "nameSource": "O:597303617", "encounterCode": "Abyss", "aliases": ["Abyss"] },
+        { "encounter": "深渊", "nameSource": "O:597303617", "encounterCode": "Abyss", "aliases": ["Abyss", "Abyssæ", "Abysses"] },
         { "encounter": "超灵王座大桥", "nameSource": "O:597303616", "encounterCode": "Bridge", "aliases": ["Bridge", "Oversoul Throne Bridge"] },
-        { "encounter": null, "encounterCode": "Hallway", "aliases": ["Hallway", "Thrallway"] },
+        { "encounter": null, "encounterCode": "Hallway", "aliases": ["Hallway", "Hallwayæs", "Thrallway"] },
         { "encounter": "隐藏宝箱", "nameSource": "R:734490740", "encounterCode": "Chest", "aliases": ["Chest"] }
       ]
     },
@@ -123,7 +123,7 @@
     "vaultGlass": {
       "activity": "玻璃拱顶", "nameSource": "A:3711931140", "activityCode": "VoG", "aliases": ["Vault of Glass", "VoG"],
       "encounters": [
-        { "encounter": null, "encounterCode": "PostTemplar", "aliases": ["Post-Templar", "Post Templar"] },
+        { "encounter": null, "encounterCode": "PostTemplar", "aliases": ["Post-Templar", "Post Templar", "Post-TempIar"] },
         { "encounter": "圣堂武士", "nameSource": "O:478733865", "encounterCode": "Templar", "aliases": ["Templar", "TempIar"] },
         { "encounter": "埃希恩", "nameSource": "O:478733871", "encounterCode": "Atheon", "aliases": ["Atheon"] },
         { "encounter": "汇流", "nameSource": "O:478733867", "encounterCode": "Confluxes", "aliases": ["Confluxes", "Conflux"] },
@@ -139,7 +139,7 @@
         { "encounter": "保险箱", "nameSource": "O:134011689", "encounterCode": "Vault", "aliases": ["Vault"] },
         { "encounter": "千语魅痕", "nameSource": "O:134011694", "encounterCode": "Riven", "aliases": ["Riven"] },
         { "encounter": "秋露·知之后", "encounterCode": "PostShuroChi", "aliases": ["Post Shuro-Chi", "Post Shuro Chi"] },
-        { "encounter": "秋露·知", "nameSource": "O:134011691", "encounterCode": "ShuroChi", "aliases": ["Shuro-Chi", "Shuro Chi"] },
+        { "encounter": "秋露·知", "nameSource": "O:134011691", "encounterCode": "ShuroChi", "aliases": ["Shuro-Chi", "Shuro Chi", "Shuro-ChiE", "Shuro-Chih", "Shuro-Chi9"] },
         { "encounter": "女王大道", "nameSource": "A:43862588", "encounterCode": "Queenswalk", "aliases": ["Queenswalk", "Queens Walk"] },
         { "encounter": "秋露·知", "nameSource": "O:134011691", "encounterCode": "2", "aliases": ["2"] },
         { "encounter": "千语魅痕", "nameSource": "O:134011694", "encounterCode": "5", "aliases": ["5"] }
@@ -215,7 +215,7 @@
       "activity": "晚星之主", "nameSource": "A:1915770060", "activityCode": "VH", "aliases": ["Vesper's Host", "VH"],
       "encounters": [
         { "encounter": "腐化傀儡师", "nameSource": "O:276567105", "encounterCode": "Boss", "aliases": ["Boss"] },
-        { "encounter": "雷尼克斯联合", "nameSource": "O:276567106", "encounterCode": "Raneiks", "aliases": ["Raneiks", "Raneiks Unified"] },
+        { "encounter": "雷尼克斯联合", "nameSource": "O:276567106", "encounterCode": "Raneiks", "aliases": ["Raneiks", "Raneiks Unified", "2"] },
         { "encounter": "晚星空间站", "nameSource": "O:276567107", "encounterCode": "Station", "aliases": ["Vesper Station"] },
         { "encounter": "隐藏宝箱", "nameSource": "R:734490740", "encounterCode": "Chest1", "aliases": ["Chest1", "Chest 1"] },
         { "encounter": "隐藏宝箱", "nameSource": "R:734490740", "encounterCode": "Chest2", "aliases": ["Chest2", "Chest 2"] }
@@ -235,11 +235,19 @@
       ]
     },
     "desertPerpetual": {
-      "activity": "永恒沙漠（史诗）", "nameSource": "A:3817322389", "activityCode": "DesertPerpetual", "aliases": ["Desert Perpetual (Epic)", "Desert Perpetual", "DesertPerpetual"],
+      "activity": "永恒沙漠（史诗）", "nameSource": "A:3817322389", "activityCode": "DesertPerpetual", "aliases": ["Desert Perpetual (Epic)"],
       "encounters": [
-        { "encounter": "科雷戈斯（AEI）", "nameSource": "O:258756024", "encounterCode": "KoregosAEI", "aliases": ["KoregosAEI", "Koregos AEI", "KoregosAEl"] },
+        { "encounter": "科雷戈斯（AEI）", "nameSource": "O:258756024", "encounterCode": "KoregosAEI", "aliases": ["KoregosAEI", "Koregos AEI", "KoregosAEl", "KoregGAEl"] },
         { "encounter": "科雷戈斯（EAI）", "nameSource": "O:258756024", "encounterCode": "KoregosEAI", "aliases": ["KoregosEAI", "Koregos EAI", "KoregosEAl", "KoregGEAl"] },
-        { "encounter": "伊亚特罗斯", "nameSource": "O:258756025", "encounterCode": "Iatros", "aliases": ["Iatros"] },
+        { "encounter": "伊亚特罗斯", "nameSource": "O:258756025", "encounterCode": "Iatros", "aliases": ["Iatros", "latros"] },
+        { "encounter": "埃波普特斯", "nameSource": "O:258756026", "encounterCode": "Epoptes", "aliases": ["Epoptes"] },
+        { "encounter": "阿格莱奥斯", "nameSource": "O:258756027", "encounterCode": "Agraios", "aliases": ["Agraios"] }
+      ]
+    },
+    "desertPerpetualStandard": {
+      "activity": "永恒沙漠", "nameSource": "A:1044919065", "activityCode": "DesertPerpetualStandard", "aliases": ["Desert Perpetual"],
+      "encounters": [
+        { "encounter": "伊亚特罗斯", "nameSource": "O:258756025", "encounterCode": "Iatros", "aliases": ["Iatros", "latros"] },
         { "encounter": "埃波普特斯", "nameSource": "O:258756026", "encounterCode": "Epoptes", "aliases": ["Epoptes"] },
         { "encounter": "阿格莱奥斯", "nameSource": "O:258756027", "encounterCode": "Agraios", "aliases": ["Agraios"] }
       ]
@@ -330,7 +338,8 @@
         { "activityId": "salvationsEdge", "headerAliases": ["Salvation's Edge", "Salvations Edge"], "box": [0.66, 0.08, 0.34, 0.34] },
         { "activityId": "vaultGlass", "headerAliases": ["Vault of Glass"], "box": [0.00, 0.43, 0.20, 0.28] },
         { "activityId": "lastWish", "headerAliases": ["Last Wish"], "box": [0.20, 0.43, 0.19, 0.28] },
-        { "activityId": "desertPerpetual", "headerAliases": ["Desert Perpetual (Epic)", "Desert Perpetual"], "box": [0.40, 0.43, 0.23, 0.28] },
+        { "activityId": "desertPerpetual", "headerAliases": ["Desert Perpetual (Epic)"], "box": [0.40, 0.43, 0.23, 0.28] },
+        { "activityId": "desertPerpetualStandard", "headerAliases": ["Desert Perpetual"], "exactHeader": true, "box": [0.40, 0.43, 0.23, 0.28] },
         { "activityId": "deepStoneCrypt", "headerAliases": ["Deep Stone Crypt"], "box": [0.64, 0.43, 0.36, 0.28] },
         { "activityId": "crotasEnd", "headerAliases": ["Crota's End", "Crotas End"], "box": [0.00, 0.70, 0.20, 0.27] }
       ]
@@ -345,7 +354,8 @@
         { "activityId": "salvationsEdge", "headerAliases": ["Salvation's Edge", "Salvations Edge"], "box": [0.66, 0.08, 0.34, 0.34] },
         { "activityId": "vaultGlass", "headerAliases": ["Vault of Glass"], "box": [0.00, 0.43, 0.20, 0.28] },
         { "activityId": "lastWish", "headerAliases": ["Last Wish"], "box": [0.20, 0.43, 0.19, 0.28] },
-        { "activityId": "desertPerpetual", "headerAliases": ["Desert Perpetual (Epic)", "Desert Perpetual"], "box": [0.40, 0.43, 0.23, 0.28] },
+        { "activityId": "desertPerpetual", "headerAliases": ["Desert Perpetual (Epic)"], "box": [0.40, 0.43, 0.23, 0.28] },
+        { "activityId": "desertPerpetualStandard", "headerAliases": ["Desert Perpetual"], "exactHeader": true, "box": [0.40, 0.43, 0.23, 0.28] },
         { "activityId": "deepStoneCrypt", "headerAliases": ["Deep Stone Crypt"], "box": [0.64, 0.43, 0.36, 0.28] },
         { "activityId": "crotasEnd", "headerAliases": ["Crota's End", "Crotas End"], "box": [0.00, 0.70, 0.20, 0.27] }
       ]
