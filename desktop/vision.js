@@ -241,8 +241,11 @@ function parseOcrResult(ocrResult, options = {}) {
   }
   const wordSets = [ocrResult.words, ocrResult.alternateWords].filter(Array.isArray);
   if (options.isScreenshot !== true) {
-    for (const words of [ocrResult.boardWords, ocrResult.alternateBoardWords].filter(Array.isArray)) {
-      const titleSource = wordSets.find(hasCheckpointBoard);
+    const boardWordSets = [ocrResult.boardWords, ocrResult.alternateBoardWords].filter(Array.isArray);
+    // A later enhanced pass may be the only one that recovers the board title.
+    // Find it before accepting or discarding any earlier board text.
+    const titleSource = [...wordSets, ...boardWordSets].find(hasCheckpointBoard);
+    for (const words of boardWordSets) {
       if (hasCheckpointBoard(words)) wordSets.push(words);
       else if (titleSource) wordSets.push([...words, ...titleSource.filter(word => word.y < 0.10 && word.x < 0.5)]);
     }

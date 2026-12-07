@@ -180,3 +180,26 @@ test('a second OCR result restores Master on the same row and keeps a separate N
   assert.deepEqual(parse([header, boss, masterMarker]), ['M']);
   assert.deepEqual(parse([header, boss, masterMarker, thumbnailWord('Boss', 0.361, 0.349, 0.024)]), ['M', 'N']);
 });
+
+test('enhanced OCR passes share a recovered board title regardless of pass order', () => {
+  const title = [thumbnailWord('Checkpoint List', 0.05, 0.05, 0.29)];
+  const checkpoints = [thumbnailWord('KF', 0.04, 0.11), thumbnailWord('Oryx', 0.04, 0.145)];
+  for (const channel of ['d2checkpoints', 'destinycheckpoints']) {
+    for (const [boardWords, alternateBoardWords] of [[checkpoints, title], [title, checkpoints]]) {
+      const output = vision.parseOcrResult({
+        ...syntheticOcr([]), boardWords, alternateBoardWords
+      }, { channel });
+      assert.equal(output.recognized, true, channel);
+      assert.deepEqual(output.reports.map(({ activityCode, encounterCode }) => [activityCode, encounterCode]), [['KF', 'Oryx']], channel);
+    }
+  }
+});
+
+test('enhanced board OCR still requires a title and is ignored for full-page screenshots', () => {
+  const boardWords = [thumbnailWord('KF', 0.04, 0.11), thumbnailWord('Oryx', 0.04, 0.145)];
+  const input = { ...syntheticOcr([]), boardWords };
+  const unreadable = { recognized: false, queueLength: null, queueStatus: null, reports: [] };
+  assert.deepEqual(vision.parseOcrResult(input, { channel: 'd2checkpoints' }), unreadable);
+  input.alternateBoardWords = [thumbnailWord('Checkpoint List', 0.05, 0.05, 0.29)];
+  assert.deepEqual(vision.parseOcrResult(input, { channel: 'd2checkpoints', isScreenshot: true }), unreadable);
+});

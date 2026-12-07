@@ -680,7 +680,7 @@ internal sealed class TwitchBrowserWindow : Form
     private const int MaxCaptureBytes = 6 * 1024 * 1024;
     private const int ChannelLoadTimeoutMilliseconds = 20_000;
     private const int ChatLoadTimeoutMilliseconds = 12_000;
-    private const int ReadChannelTimeoutMilliseconds = 18_000;
+    private const int ReadChannelTimeoutMilliseconds = 45_000;
     private const int PreferredVideoWaitMilliseconds = 5_000;
     private const string CaptureHint = "仅识别当前可见直播画面；登录、验证、密码页面请勿启用。";
     private readonly string _profilePath;
@@ -1195,9 +1195,12 @@ internal sealed class TwitchBrowserWindow : Form
             {
                 "blocked" => "直播页面需要登录、验证或关闭弹窗，本频道已跳过。",
                 "offline" => "该频道当前未直播。",
-                "interstitial" => "播放器正在显示广告或转播提示，本频道已跳过。",
+                "interstitial" => "等待广告或转播提示结束超时，本频道已跳过。",
+                "loading" => "直播播放器仍在缓冲或尚未开始播放，本频道已跳过。",
+                "live-unknown" => "暂时无法确认该频道的实时直播状态，本频道已跳过。",
+                "page" => "频道页面尚未出现可读取的直播播放器，本频道已跳过。",
                 "outside" => "直播画面不完整，请调整窗口后重试。",
-                _ => "未读到可识别的实时直播画面，本频道已跳过。"
+                _ => "未取得实时直播画面，本频道已跳过。"
             });
         }
         catch (OperationCanceledException)

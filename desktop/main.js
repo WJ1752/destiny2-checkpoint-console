@@ -286,7 +286,7 @@ function ensureChannel(login, protectedChannels = settings.watchedChannels) {
     for (const key of recognizedFrames.keys()) if (key.startsWith(`${removable.login}/`)) recognizedFrames.delete(key);
   }
   channel = { login, displayName: login, lastFrameAt: null, queueLength: null, queueLengthAt: null, queueStatus: null, queueStatusAt: null,
-    lastFingerprint: null, previousKeys: new Set() };
+    lastFingerprint: null, lastResult: null, previousKeys: new Set() };
   channels.set(login, channel);
   return channel;
 }
@@ -493,11 +493,12 @@ async function scanScreen(loginValue, image, { isScreenshot = true, active = () 
       queueObservations.delete(login);
     }
   if (channel.lastFingerprint === fingerprint && freshnessFor(channel.lastFrameAt).fresh) return { login, duplicate: true, recognized: false, ...queueFor(channel),
-    reports: reports.filter(report => report.login === login && reportFresh(report)), message: '画面没有变化；等待播放画面更新后再识别。' };
+    reports: reports.filter(report => report.login === login && reportFresh(report)), result: channel.lastResult,
+    message: '画面没有变化；等待播放画面更新后再识别。' };
   const result = await recognizeImage(image, { channel: login, isScreenshot });
   if (!active()) return { login, duplicate: false, recognized: false };
   const now = Date.now(); const observedAt = new Date(now).toISOString();
-  channel.lastFingerprint = fingerprint; channel.lastFrameAt = observedAt; channel.watching = true;
+  channel.lastFingerprint = fingerprint; channel.lastResult = result; channel.lastFrameAt = observedAt; channel.watching = true;
   if (validQueueLength(result?.queueLength)) {
     channel.queueLength = result.queueLength;
     channel.queueLengthAt = now;

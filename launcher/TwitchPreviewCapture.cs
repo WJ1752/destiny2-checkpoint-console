@@ -126,7 +126,7 @@ internal static class TwitchPreviewCapture
           if (requireLive) {
             const adSelector = '[data-a-target^="video-ad-"], [data-test-selector^="video-ad-"], ' +
               '[data-a-target="raid-player-overlay"], [data-test-selector="raid-player-overlay"]';
-            if (anyVisible(document, adSelector)) return { state: 'interstitial' };
+            const interstitial = anyVisible(document, adSelector);
             if (video.closest('.channel-root__player--offline') || anyVisible(document, '.channel-root__player--offline')) return { state: 'offline' };
             if (!player) return { state: 'live-unknown' };
             const indicators = '[data-test-selector="live-badge"], [data-test-selector="is-live-indicator"], ' +
@@ -148,15 +148,18 @@ internal static class TwitchPreviewCapture
                 });
               } catch { return false; }
             });
-            if (!playerLive && !liveStatus && !visible(liveChannel) && !declaredLive) return { state: 'live-unknown' };
-          }
-          if (requireLive && video.paused && !video.ended) {
-            const key = Symbol.for('D2Checkpoint.previewPlayback');
-            if (video[key]?.requestId !== playbackId) {
-              video[key] = { requestId: playbackId, muted: video[key]?.muted ?? video.muted };
-              video.muted = true;
-              video.play().catch(() => {});
+            if (!playerLive && !liveStatus && !visible(liveChannel) && !declaredLive && !interstitial) return { state: 'live-unknown' };
+            // A paused preroll must be allowed to play before waiting for it to finish.
+            // Retry a rejected play request, but never return advertising pixels as a live frame.
+            if (video.paused && !video.ended) {
+              const key = Symbol.for('D2Checkpoint.previewPlayback');
+              if (video[key]?.requestId !== playbackId || Date.now() >= video[key].retryAt) {
+                video[key] = { requestId: playbackId, muted: video[key]?.muted ?? video.muted, retryAt: Date.now() + 1000 };
+                video.muted = true;
+                video.play().catch(() => {});
+              }
             }
+            if (interstitial) return { state: 'interstitial' };
           }
           if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0 || video.ended ||
               (requireLive && (video.paused || video.seeking || !Number.isFinite(video.currentTime)))) return { state: 'loading' };

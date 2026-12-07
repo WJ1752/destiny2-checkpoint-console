@@ -121,6 +121,7 @@ test('桌面 HTTP 合约：会话握手、按频道双帧确认、申请预览�
   const environment = Object.fromEntries(['D2_DATA_DIR', 'D2_HOST', 'D2_PORT', 'D2_LAUNCH_KEY', 'D2_TWITCH_CLIENT_ID'].map(key => [key, process.env[key]]));
   const preferredChannel = 'd2checkpoints';
   const otherChannel = 'luckbot9';
+  const progressChannel = 'luckbot_progress';
   const autoReadChannel = 'travelerschosenteam';
   const postTemplarChannel = 'destiny2checkpoints';
   const laterChannels = ['soloraidsbot', 'destinycheckpoints', 'd2chests'];
@@ -143,10 +144,17 @@ test('桌面 HTTP 合约：会话握手、按频道双帧确认、申请预览�
   const webpVp8l = webpFrame('VP8L');
   const webpVp8x = webpFrame('VP8X');
   const bulkFrame = pngFrame(210);
-  const bulkReports = Object.entries(activities).flatMap(([activityId, activity]) => activity.encounters.map(encounter => ({
+  const progressFrames = [pngFrame(211), pngFrame(212)];
+  const progressReports = Object.entries(activities).flatMap(([activityId, activity]) => activity.encounters.map(encounter => ({
     ...report(), activityId, activity: activity.activity, activityCode: activity.activityCode,
     encounter: encounter.encounter, encounterCode: encounter.encounterCode
-  }))).slice(0, 28);
+  }))).slice(0, 32);
+  const bulkReports = progressReports.slice(0, 28);
+  for (const [index, frame] of progressFrames.entries()) {
+    frames.set(crypto.createHash('sha256').update(frame).digest('hex'), {
+      recognized: true, queueLength: 0, reports: progressReports.slice(index, index + 31)
+    });
+  }
   frames.set(crypto.createHash('sha256').update(bulkFrame).digest('hex'), { recognized: true, reports: bulkReports });
   frames.set(crypto.createHash('sha256').update(jpegC).digest('hex'), { recognized: true, queueLength: 4, reports: [report()] });
   for (const frame of [webpVp8, webpVp8l, webpVp8x]) frames.set(crypto.createHash('sha256').update(frame).digest('hex'), { recognized: true, queueLength: 5, reports: [report()] });
@@ -173,7 +181,7 @@ test('桌面 HTTP 合约：会话握手、按频道双帧确认、申请预览�
     async recognizeImage(image, options) {
       recognizeCalls += 1;
       assert.equal(options.isScreenshot, options.channel !== autoReadChannel);
-      assert.ok([preferredChannel, otherChannel, autoReadChannel, postTemplarChannel, ...laterChannels, 'channel_c', 'channel_webp_0', 'channel_webp_1', 'channel_webp_2'].includes(options.channel));
+      assert.ok([preferredChannel, otherChannel, progressChannel, autoReadChannel, postTemplarChannel, ...laterChannels, 'channel_c', 'channel_webp_0', 'channel_webp_1', 'channel_webp_2'].includes(options.channel));
       const key = crypto.createHash('sha256').update(image).digest('hex');
       const result = frames.get(key);
       assert.ok(result, 'the HTTP body must be the exact submitted image bytes');
@@ -309,6 +317,8 @@ test('桌面 HTTP 合约：会话握手、按频道双帧确认、申请预览�
     const repeat = await imageRequest(port, preferredChannel, firstA, { cookie, origin });
     assert.equal(repeat.status, 200);
     assert.equal(JSON.parse(repeat.body).duplicate, true);
+    assert.deepEqual(JSON.parse(repeat.body).result, JSON.parse(firstCandidate.body).result);
+    assert.equal(JSON.parse(repeat.body).reports[0].status, 'candidate', 'identical frames must not create a second confirmation');
     assert.equal(recognizeCalls, 1, 'identical image bytes must not trigger another OCR or confirmation');
 
     const firstOtherChannel = await imageRequest(port, otherChannel, firstB, { cookie, origin });
@@ -454,6 +464,29 @@ test('桌面 HTTP 合约：会话握手、按频道双帧确认、申请预览�
     assert.ok(fullState.reports.length > 80, 'later channels must not truncate recognized records from the list');
     assert.deepEqual(fullState.reportSummary, { total: fullState.reports.length, displayed: fullState.reports.length, hidden: 0 });
     assert.ok(state.reports.every(previous => fullState.reports.some(item => item.id === previous.id)), 'reports visible earlier in the read must remain listed');
+
+    assert.equal(progressReports.length, 32);
+    const captureProgress = async frame => {
+      const response = await imageRequest(port, progressChannel, frame, { cookie, origin });
+      assert.equal(response.status, 200);
+      return JSON.parse(response.body);
+    };
+    const firstProgress = await captureProgress(progressFrames[0]);
+    assert.equal(firstProgress.result.reports.length, 31);
+    assert.ok(firstProgress.reports.every(report => report.status === 'candidate'));
+    const secondProgress = await captureProgress(progressFrames[1]);
+    assert.equal(secondProgress.result.reports.length, 31);
+    assert.equal(secondProgress.reports.length, 32, 'two different sets of 31 rows can contain 32 distinct checkpoints');
+    assert.equal(secondProgress.reports.filter(report => report.status === 'available').length, 30,
+      'only the 30 checkpoints shared by consecutive distinct frames are confirmed');
+    assert.equal(secondProgress.queueLength, 0);
+    const callsBeforeRepeat = recognizeCalls;
+    const repeatedProgress = await captureProgress(progressFrames[1]);
+    assert.equal(repeatedProgress.duplicate, true);
+    assert.equal(recognizeCalls, callsBeforeRepeat, 'duplicate frames reuse OCR without running recognition again');
+    assert.deepEqual(repeatedProgress.result, secondProgress.result, 'cached OCR contains only rows read from that frame');
+    assert.deepEqual(repeatedProgress.reports, secondProgress.reports, 'duplicates must not change statuses or refresh timestamps');
+    assert.equal(repeatedProgress.queueLength, 0);
 
     const realNow = Date.now;
     Date.now = () => realNow() + 11 * 60_000;

@@ -20,7 +20,7 @@ const model = {
 };
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const WEB_SEND_TIMEOUT_MS = 45_000;
-const CHANNEL_READ_TIMEOUT_MS = 23_000;
+const CHANNEL_READ_TIMEOUT_MS = 60_000;
 const FRAME_READ_TIMEOUT_MS = 25_000;
 const AUTO_READ_INTERVAL_MS = 2 * 60_000;
 const AUTO_READ_BUSY_DELAY_MS = 15_000;
@@ -535,10 +535,8 @@ async function recognizeChannelFrames(batch, login, frames, reading) {
         signal: AbortSignal.any([batch.controller.signal, deadline])
       });
       if (scan.duplicate) reading.repeated = true;
-      else {
-        reading.latestScan = scan;
-        for (const report of scan.result?.reports || []) reading.seen.add(observedProgressKey(report));
-      }
+      reading.latestScan = scan;
+      for (const report of scan.result?.reports || []) reading.seen.add(observedProgressKey(report));
     } catch (error) {
       reading.error = error.name === 'TimeoutError' ? '本机识别超时。' : (error.message || '本机识别失败。');
     }
@@ -591,7 +589,7 @@ async function startProgressRead(automatic = false) {
           reading.error = '';
           await recognizeChannelFrames(batch, item.login, frames, reading);
         }
-        if (automatic || attempt > 0 || interrupted || batch.cancelled || !frames.length ||
+        if (attempt > 0 || interrupted || batch.cancelled || !frames.length ||
             (reading.seen.size > 0 && confirmedProgressCount(reading) === reading.seen.size)) break;
         item.message = '正在同一频道重新取样…';
         renderProgressRead();
