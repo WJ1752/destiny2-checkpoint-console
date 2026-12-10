@@ -48,16 +48,21 @@ internal static class Program
             StartupDiagnostics.Write("launcher-main-entered");
             ApplicationConfiguration.Initialize();
             StartupDiagnostics.Write("winforms-initialized");
+            // Open the event before competing for the mutex so simultaneous launches share it.
+            using var showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, PortableUpdateInstaller.MutexName + ".ShowConsole");
             using var instance = new Mutex(false, PortableUpdateInstaller.MutexName);
             if (!PortableUpdateInstaller.AcquireMutex(instance, update.HasValue ? 12_000 : 0))
             {
-                MessageBox.Show("检查点指挥台已在系统托盘中运行。", NativeTheme.WorkbenchTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (update.HasValue)
+                    StartupDiagnostics.Write("portable-update-mutex-timeout");
+                else
+                    showRequest.Set();
                 return;
             }
             try
             {
                 StartupDiagnostics.Write("application-loop-entered");
-                Application.Run(new D2AppContext(update));
+                Application.Run(new D2AppContext(update, showRequest));
                 StartupDiagnostics.Write("application-loop-exited");
             }
             finally { instance.ReleaseMutex(); }
@@ -73,7 +78,8 @@ internal static class Program
 
 internal sealed class D2AppContext : ApplicationContext
 {
-    private readonly Form _dispatcher;
+    private readonly DesktopWindow _desktopWindow;
+    private readonly RegisteredWaitHandle _showRequestWait;
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _showItem;
     private readonly (string StageName, int HelperId)? _completedUpdate;
@@ -81,7 +87,6 @@ internal sealed class D2AppContext : ApplicationContext
     private Process? _node;
     private Uri? _serviceUri;
     private string _launchKey = string.Empty;
-    private DesktopWindow? _desktopWindow;
     private TwitchBrowserWindow? _twitchWindow;
     private TwitchBrowserWindow? _backgroundTwitchWindow;
     private BrowserFallback? _browser;
@@ -90,7 +95,7 @@ internal sealed class D2AppContext : ApplicationContext
     private bool _stopping;
     private DateTime _lastShowUtc = DateTime.MinValue;
 
-    public D2AppContext((string StageName, int HelperId)? completedUpdate)
+    public D2AppContext((string StageName, int HelperId)? completedUpdate, EventWaitHandle showRequest)
     {
         _completedUpdate = completedUpdate;
         _showItem = new ToolStripMenuItem("打开指挥台", null, (_, _) => ShowConsole());
@@ -108,20 +113,18 @@ internal sealed class D2AppContext : ApplicationContext
         };
         _tray.DoubleClick += (_, _) => ShowConsole();
 
-        _dispatcher = new Form
-        {
-            Text = "D2Checkpoint",
-            ShowInTaskbar = false,
-            ShowIcon = false,
-            FormBorderStyle = FormBorderStyle.FixedToolWindow,
-            StartPosition = FormStartPosition.Manual,
-            Location = new Point(-32000, -32000),
-            Size = new Size(1, 1),
-            Opacity = 0
-        };
-        MainForm = _dispatcher;
-        _ = _dispatcher.Handle;
+        _desktopWindow = new DesktopWindow();
+        _desktopWindow.SkipUpdateRequested += () => _updateCheck.Cancel();
+        MainForm = _desktopWindow;
+        _ = _desktopWindow.Handle;
+        _showRequestWait = ThreadPool.RegisterWaitForSingleObject(showRequest, OnShowRequested, null, Timeout.Infinite, executeOnlyOnce: false);
         Application.Idle += StartOnIdle;
+    }
+
+    private void OnShowRequested(object? state, bool timedOut)
+    {
+        try { MainForm?.BeginInvoke(new Action(ShowConsole)); }
+        catch (InvalidOperationException) { /* The form can close while a callback is in flight. */ }
     }
 
     private void StartOnIdle(object? sender, EventArgs e)
@@ -138,6 +141,7 @@ internal sealed class D2AppContext : ApplicationContext
             if (_completedUpdate is null)
             {
                 _tray.Text = "检查点指挥台 · 正在检查更新";
+                _desktopWindow.SetStartupStatus("正在检查并准备更新…", canSkipUpdate: true);
                 var scheduled = await PortableUpdateInstaller.TryStartUpdateAsync(_updateCheck.Token);
                 if (_stopping) return;
                 if (scheduled)
@@ -149,25 +153,16 @@ internal sealed class D2AppContext : ApplicationContext
             }
             var launchKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             _launchKey = launchKey;
+            _desktopWindow.SetStartupStatus("正在启动本地服务…");
             StartupDiagnostics.Write("starting-node-service");
             _serviceUri = await StartServiceAsync(launchKey);
             StartupDiagnostics.Write("node-service-ready");
             if (_stopping) return;
             if (_completedUpdate is { } update)
                 _ = Task.Run(() => PortableUpdateInstaller.Complete(update.StageName, update.HelperId));
-            DesktopWindow? window = null;
+            var window = _desktopWindow;
             try
             {
-                var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D2Checkpoint", "WebView2Profile");
-                window = new DesktopWindow(_serviceUri, profile);
-                await window.InitializeAsync(launchKey);
-                if (_stopping)
-                {
-                    window.Dispose();
-                    return;
-                }
-                _desktopWindow = window;
-                window.FormClosing += NativeWindowClosing;
                 window.OpenTwitchRequested += login => _ = OpenTwitchWindowAsync(login);
                 window.OpenTwitchChatRequested += login => _ = OpenTwitchWindowAsync(login, chat: true);
                 window.SendTwitchWebRequested += (login, command, requestId) => _ = SendTwitchWebAsync(login, command, requestId);
@@ -177,23 +172,24 @@ internal sealed class D2AppContext : ApplicationContext
                     _twitchWindow?.CancelChannelRead(requestId);
                     _backgroundTwitchWindow?.CancelChannelRead(requestId);
                 };
-                window.Show();
+                window.SetStartupStatus("正在加载指挥台…");
+                await window.InitializeAsync(_serviceUri, launchKey);
                 _launchKey = string.Empty;
-                launchKey = string.Empty;
                 return;
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                window?.Dispose();
                 if (_stopping) return;
-                // WebView2 is optional; never expose the launch key in a URL, log, or error dialog.
+                StartupDiagnostics.Write($"dashboard-webview-failed type={error.GetType().Name} hresult=0x{error.HResult:X8}");
             }
             _browser = BrowserFallback.Find();
             if (_browser is null)
                 throw new InvalidOperationException("未找到可用的 WebView2 运行时，也未找到 Microsoft Edge 或 Google Chrome。请安装其中一项后重试。 ");
-            await OpenFallbackAsync(launchKey);
-            _launchKey = string.Empty;
-            launchKey = string.Empty;
+            if (window.Visible)
+            {
+                window.Hide();
+                await OpenFallbackAsync(launchKey);
+            }
         }
         catch (Exception ex)
         {
@@ -206,12 +202,12 @@ internal sealed class D2AppContext : ApplicationContext
         }
     }
 
-    private TwitchBrowserWindow GetTwitchWindow(DesktopWindow dashboard, bool background = false)
+    private TwitchBrowserWindow GetTwitchWindow(bool background = false)
     {
         var active = background ? _backgroundTwitchWindow : _twitchWindow;
         if (active is { IsDisposed: false }) return active;
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D2Checkpoint", "TwitchProfile");
-        var window = new TwitchBrowserWindow(profile, dashboard, background);
+        var window = new TwitchBrowserWindow(profile, _desktopWindow, background);
         if (background) _backgroundTwitchWindow = window;
         else _twitchWindow = window;
         return window;
@@ -219,15 +215,15 @@ internal sealed class D2AppContext : ApplicationContext
 
     private async Task OpenTwitchWindowAsync(string login, bool chat = false)
     {
-        if (!DesktopWindow.TryNormalizeTwitchLogin(login, out var validLogin) || _stopping || _desktopWindow is not { } dashboard) return;
+        if (_stopping || !DesktopWindow.TryNormalizeTwitchLogin(login, out var validLogin)) return;
         TwitchBrowserWindow? active = null;
         try
         {
-            active = GetTwitchWindow(dashboard);
+            active = GetTwitchWindow();
             if (chat) await active.ShowChatAsync(validLogin);
             else await active.ShowChannelAsync(validLogin);
-            if (!chat && !_stopping && ReferenceEquals(_desktopWindow, dashboard))
-                dashboard.PostTwitchWindowOpened(validLogin);
+            if (!chat && !_stopping)
+                _desktopWindow.PostTwitchWindowOpened(validLogin);
         }
         catch (Exception error)
         {
@@ -238,35 +234,35 @@ internal sealed class D2AppContext : ApplicationContext
                 active.AllowCloseAndDispose();
             }
             if (_stopping) return;
-            _desktopWindow?.PostTwitchWindowError("无法打开 Twitch 频道窗口，请重试。");
+            _desktopWindow.PostTwitchWindowError("无法打开 Twitch 频道窗口，请重试。");
         }
     }
 
     private async Task SendTwitchWebAsync(string login, string command, string requestId)
     {
-        if (_stopping || _desktopWindow is not { } dashboard) return;
+        if (_stopping) return;
         try
         {
-            var result = await GetTwitchWindow(dashboard).SubmitChatAsync(login, command);
-            dashboard.PostTwitchWebResult(requestId, result.Submitted, result.Message);
+            var result = await GetTwitchWindow().SubmitChatAsync(login, command);
+            _desktopWindow.PostTwitchWebResult(requestId, result.Submitted, result.Message);
         }
         catch
         {
-            dashboard.PostTwitchWebResult(requestId, false, "无法读取网页提交结果。请先检查 Twitch 聊天记录，再决定是否重试。");
+            _desktopWindow.PostTwitchWebResult(requestId, false, "无法读取网页提交结果。请先检查 Twitch 聊天记录，再决定是否重试。");
         }
     }
 
     private async Task ReadTwitchChannelAsync(string login, string requestId, bool background)
     {
-        if (_stopping || _desktopWindow is not { } dashboard) return;
+        if (_stopping) return;
         try
         {
-            var result = await GetTwitchWindow(dashboard, background).ReadChannelAsync(login, requestId);
-            dashboard.PostTwitchChannelRead(login, requestId, result);
+            var result = await GetTwitchWindow(background).ReadChannelAsync(login, requestId);
+            _desktopWindow.PostTwitchChannelRead(login, requestId, result);
         }
         catch
         {
-            dashboard.PostTwitchChannelRead(login, requestId, new([], "无法读取这个 Twitch 频道，请检查直播窗口或网络。"));
+            _desktopWindow.PostTwitchChannelRead(login, requestId, new([], "无法读取这个 Twitch 频道，请检查直播窗口或网络。"));
         }
     }
 
@@ -315,6 +311,7 @@ internal sealed class D2AppContext : ApplicationContext
             catch (Exception) { /* The local workbench can still start without the proxy lookup. */ }
         }
 
+        if (_stopping) throw new OperationCanceledException();
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         process.Exited += (_, _) => OnServiceExited();
         if (!process.Start()) throw new InvalidOperationException("无法启动本地服务。");
@@ -366,6 +363,7 @@ internal sealed class D2AppContext : ApplicationContext
             if (_stopping) return;
             _browser.Open(proxy.BootstrapUri);
             _browserBootstrapped = await proxy.Completion;
+            if (_browserBootstrapped) _launchKey = string.Empty;
             if (!_browserBootstrapped && !_stopping)
                 throw new InvalidOperationException("无法安全建立本地浏览器会话，请从系统托盘再次打开控制台。");
         }
@@ -376,26 +374,19 @@ internal sealed class D2AppContext : ApplicationContext
         }
     }
 
-    private void NativeWindowClosing(object? sender, FormClosingEventArgs e)
-    {
-        if (_stopping) return;
-        e.Cancel = true;
-        _desktopWindow?.Hide();
-    }
-
     private async void ShowConsole()
     {
-        if (_stopping || _serviceUri is null) return;
-        if (DateTime.UtcNow - _lastShowUtc < TimeSpan.FromMilliseconds(750)) return;
-        _lastShowUtc = DateTime.UtcNow;
-        if (_desktopWindow is not null && !_desktopWindow.IsDisposed)
+        if (_stopping) return;
+        if (_browser is null)
         {
             _desktopWindow.Show();
-            _desktopWindow.WindowState = FormWindowState.Normal;
+            if (_desktopWindow.WindowState == FormWindowState.Minimized)
+                _desktopWindow.WindowState = FormWindowState.Normal;
             _desktopWindow.Activate();
             return;
         }
-        if (_browser is null) return;
+        if (_serviceUri is null || DateTime.UtcNow - _lastShowUtc < TimeSpan.FromMilliseconds(750)) return;
+        _lastShowUtc = DateTime.UtcNow;
         try
         {
             if (_browserBootstrapped)
@@ -415,8 +406,8 @@ internal sealed class D2AppContext : ApplicationContext
         if (_stopping) return;
         try
         {
-            if (_dispatcher.IsHandleCreated && !_dispatcher.IsDisposed)
-                _dispatcher.BeginInvoke(new Action(() =>
+            if (_desktopWindow.IsHandleCreated && !_desktopWindow.IsDisposed)
+                _desktopWindow.BeginInvoke(new Action(() =>
                 {
                     if (!_stopping)
                     {
@@ -432,11 +423,12 @@ internal sealed class D2AppContext : ApplicationContext
     {
         if (_stopping) return;
         _stopping = true;
+        _showRequestWait.Unregister(null);
         _updateCheck.Cancel();
         _updateCheck.Dispose();
         Application.Idle -= StartOnIdle;
         _launchKey = string.Empty;
-        try { _desktopWindow?.AllowCloseAndDispose(); } catch { }
+        try { _desktopWindow.AllowCloseAndDispose(); } catch { }
         try { _twitchWindow?.AllowCloseAndDispose(); } catch { }
         try { _backgroundTwitchWindow?.AllowCloseAndDispose(); } catch { }
         try { _browser?.Dispose(); } catch { }
@@ -458,8 +450,9 @@ internal sealed class D2AppContext : ApplicationContext
 
 internal sealed class DesktopWindow : Form
 {
-    private readonly Uri _serviceUri;
-    private readonly string _profilePath;
+    private Uri? _serviceUri;
+    private readonly Label _startupStatus = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Text = "正在启动指挥台…" };
+    private readonly Button _skipUpdate = new() { Dock = DockStyle.Bottom, AutoSize = true, Text = "跳过本次更新", Visible = false };
     private readonly WebView2 _webView = new();
     private readonly System.Windows.Forms.Timer _progressPollTimer = new();
     private bool _allowClose;
@@ -469,19 +462,23 @@ internal sealed class DesktopWindow : Form
     public event Action<string, string, string>? SendTwitchWebRequested;
     public event Action<string, string, bool>? ReadTwitchChannelRequested;
     public event Action<string>? CancelTwitchChannelReadRequested;
+    public event Action? SkipUpdateRequested;
 
-    public DesktopWindow(Uri serviceUri, string profilePath)
+    public DesktopWindow()
     {
-        _serviceUri = serviceUri;
-        _profilePath = profilePath;
         Text = NativeTheme.WorkbenchTitle;
         NativeTheme.StyleWindow(this);
         MinimumSize = new Size(820, 560);
         Size = new Size(1200, 800);
         StartPosition = FormStartPosition.CenterScreen;
-        _webView.DefaultBackgroundColor = NativeTheme.Background;
-        _webView.Dock = DockStyle.Fill;
-        Controls.Add(_webView);
+        _skipUpdate.BackColor = NativeTheme.Surface;
+        _skipUpdate.Click += (_, _) =>
+        {
+            SetStartupStatus("正在跳过本次更新…");
+            SkipUpdateRequested?.Invoke();
+        };
+        Controls.Add(_startupStatus);
+        Controls.Add(_skipUpdate);
         _progressPollTimer.Tick += (_, _) =>
         {
             _progressPollTimer.Stop();
@@ -491,10 +488,22 @@ internal sealed class DesktopWindow : Form
         };
     }
 
-    public async Task InitializeAsync(string launchKey)
+    public void SetStartupStatus(string text, bool canSkipUpdate = false)
     {
-        Directory.CreateDirectory(_profilePath);
-        var environment = await CoreWebView2Environment.CreateAsync(browserExecutableFolder: null, userDataFolder: _profilePath);
+        _startupStatus.Text = text;
+        _skipUpdate.Visible = canSkipUpdate;
+    }
+
+    public async Task InitializeAsync(Uri serviceUri, string launchKey)
+    {
+        _serviceUri = serviceUri;
+        var profilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D2Checkpoint", "WebView2Profile");
+        Directory.CreateDirectory(profilePath);
+        var environment = await CoreWebView2Environment.CreateAsync(browserExecutableFolder: null, userDataFolder: profilePath);
+        if (IsDisposed) return;
+        _webView.DefaultBackgroundColor = NativeTheme.Background;
+        _webView.Dock = DockStyle.Fill;
+        Controls.Add(_webView);
         await _webView.EnsureCoreWebView2Async(environment);
         _webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
         _webView.CoreWebView2.Settings.AreDefaultScriptDialogsEnabled = true;
@@ -516,11 +525,12 @@ internal sealed class DesktopWindow : Form
         };
 
         var request = environment.CreateWebResourceRequest(
-            _serviceUri.AbsoluteUri,
+            serviceUri.AbsoluteUri,
             "GET",
             null,
             $"X-D2-Launch-Key: {launchKey}\r\n");
         _webView.CoreWebView2.NavigateWithWebResourceRequest(request);
+        _startupStatus.Hide();
     }
 
     private void HandleDashboardMessage(CoreWebView2WebMessageReceivedEventArgs e)
@@ -629,7 +639,7 @@ internal sealed class DesktopWindow : Form
     private bool IsServiceOrigin(string text)
     {
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)) return false;
-        return uri.Scheme == Uri.UriSchemeHttp && uri.Host == _serviceUri.Host && uri.Port == _serviceUri.Port;
+        return _serviceUri is not null && uri.Scheme == Uri.UriSchemeHttp && uri.Host == _serviceUri.Host && uri.Port == _serviceUri.Port;
     }
 
     private bool IsDashboardDocument(string text)
