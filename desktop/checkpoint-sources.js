@@ -17,7 +17,7 @@ const vespersReplay = 'https://www.twitch.tv/videos/2931315720?t=18h49m22s';
 
 const CHANNEL_SOURCES = Object.freeze({
   d2checkpoints: Object.freeze([creatorGuide, teamGuide, queueHelper, vespersReplay]),
-  soloraidsbot: Object.freeze([`${queueSheets}353487289`, 'https://www.twitch.tv/soloraidsbot', 'https://www.youtube.com/watch?v=PgvKXmeQznA&t=227s']),
+  soloraidsbot: Object.freeze([`${queueSheets}353487289`, currentQueueHelper, 'https://www.twitch.tv/soloraidsbot']),
   luckbot9: Object.freeze([creatorGuide, teamGuide, queueHelper]),
   destinycheckpoints: Object.freeze([teamGuide, queueHelper]),
   travelerschosenteam: Object.freeze([creatorGuide, teamGuide, queueHelper]),
@@ -38,6 +38,7 @@ const ACTIVITIES = {
   vaultGlass: { code: 'vog', master: true, encounters: { confluxes: '1', oracles: '2', templar: '3', gatekeeper: '4', atheon: '5', posttemplar: 'post-templar' } },
   lastWish: { code: 'lw', encounters: { kalli: '1', shurochi: '2', morgeth: '3', vault: '4', riven: '5', chest2: 'chest2', '2': '2', '5': '5' } },
   deepStoneCrypt: { code: 'dsc', encounters: { cryptsecurity: '1', atraks: '2', descent: '3', taniks: '4', chest2: 'chest2' } },
+  desertPerpetual: { code: 'edp', encounters: {} },
   warlordsRuin: { code: 'wr', master: true, encounters: { rathil: '1', hefnd: '3', '2': '2', chest: 'chest' } },
   gardenSalvation: { code: 'gos', encounters: { embrace: '1', undergrowth: '2', consecratedmind: '3', sanctifiedmind: '4', chest1: 'chest1', chest2: 'chest2' } },
   vespersHost: { code: 'vh', master: true, encounters: { '1': '1', '2': '2', '3': '3', raneiks: '2', chest1: 'chest1', chest2: 'chest2' } },
@@ -48,20 +49,24 @@ const ACTIVITIES = {
   pMorgeth: { code: 'p-morgeth', encounters: { morgeth: 'morgeth' } }
 };
 
-// SoloRaidsBot publishes full activity names and uses the numbered encounter label.
-const SOLO_ACTIVITIES = {
-  kingsFall: { name: "King's Fall", encounters: { maze: 'Maze', golgoroth: '3 Golgoroth', oryx: '5 Oryx' } },
-  rootNightmares: { name: 'Root of Nightmares', encounters: { macrocosm: '3 Explicator', nezarec: '4 Nezarec' } },
-  vowDisciple: { name: 'Vow of the Disciple', encounters: { acquisition: '1 Acquisition', caretaker: '2 Caretaker' } },
-  salvationsEdge: { name: "Salvation's Edge", encounters: { herald: '2 Herald', repository: '3 Repository', witness: '5 Witness' } },
-  vaultGlass: { name: 'Vault of Glass', encounters: { templar: '3 Templar', gatekeeper: '4 Gatekeeper', atheon: '5 Atheon' } },
-  crotasEnd: { name: "Crota's End", encounters: { deathsinger: '3 Deathsinger', crota: '4 Crota' } },
-  lastWish: { name: 'Last Wish', encounters: { postshurochi: '0 Post Shuro-Chi', shurochi: '2 Shuro-Chi', '2': '2 Shuro-Chi', riven: '5 Riven', '5': '5 Riven' } },
-  deepStoneCrypt: { name: 'Deep Stone Crypt', encounters: { cryptsecurity: '1 Security', atraks: '2 Atraks', descent: '3 Descent' } },
-  desertPerpetual: { name: 'Desert Perpetual (Epic)', encounters: { koregoseai: '1 KoregosEAI', koregosaei: '2 KoregosAEI' } }
+// The board shows full names, but !queue takes one token per operand.
+// Only these SoloRaidsBot checkpoints use the shared encounter mappings.
+const SOLO_SHARED_ENCOUNTERS = {
+  kingsFall: ['maze', 'golgoroth', 'oryx'],
+  rootNightmares: ['macrocosm', 'nezarec'],
+  vowDisciple: ['acquisition', 'caretaker'],
+  salvationsEdge: ['herald', 'repository', 'witness'],
+  vaultGlass: ['templar', 'gatekeeper', 'atheon'],
+  crotasEnd: ['deathsinger', 'crota'],
+  lastWish: ['shurochi', '2', 'riven', '5'],
+  deepStoneCrypt: ['cryptsecurity', 'atraks', 'descent']
 };
 
 const CHANNEL_ENCOUNTERS = {
+  soloraidsbot: {
+    lastWish: { postshurochi: '0' },
+    desertPerpetual: { koregoseai: '1', koregosaei: '2' }
+  },
   d2chests: {
     kingsFall: { ships: 'ships' },
     ghostsDeep: { boss: 'boss', simmumah: 'boss' },
@@ -99,17 +104,11 @@ function buildQueueCommand(report, bungieId) {
   const activityId = Object.hasOwn(ACTIVITY_ID_ALIASES, report.activityId) ? ACTIVITY_ID_ALIASES[report.activityId] : report.activityId;
   if (!Object.hasOwn(checkpointActivities, activityId) || checkpointActivities[activityId].activityCode.toLowerCase() !== report.activityCode.toLowerCase()) return null;
   const activity = ACTIVITIES[activityId];
-  if (difficulty === 'm' && !activity?.master) return null;
+  if (!activity || (difficulty === 'm' && !activity.master)) return null;
 
   // Normalize the internal OCR label solely for lookup. Only the fixed token
   // from the operator's table can become part of a message.
   const label = report.encounterCode.toLowerCase().replace(/[ -]/g, '');
-  if (report.login === 'soloraidsbot') {
-    const solo = SOLO_ACTIVITIES[activityId];
-    if (!solo || !Object.hasOwn(solo.encounters, label)) return null;
-    return `!queue ${solo.name} ${solo.encounters[label]} ${difficulty.toUpperCase()} ${player}`;
-  }
-  if (!activity) return null;
   if (report.login === 'd2checkpoints' && activityId === 'vespersHost' && label === 'boss' && difficulty === 'n') {
     return `!queue vh boss n ${player}`;
   }
@@ -120,6 +119,7 @@ function buildQueueCommand(report, bungieId) {
   if (channelEncounters && Object.hasOwn(channelEncounters, label)) {
     return `!queue ${activity.code} ${channelEncounters[label]} ${difficulty} ${player}`;
   }
+  if (report.login === 'soloraidsbot' && !SOLO_SHARED_ENCOUNTERS[activityId]?.includes(label)) return null;
   if (!Object.hasOwn(activity.encounters, label)) return null;
   const encounter = activity.encounters[label];
   if (report.login === 'd2chests' && !CHEST_TOKENS.has(encounter)) return null;

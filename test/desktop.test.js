@@ -424,6 +424,33 @@ test('桌面 HTTP 合约：会话握手、按频道双帧确认、申请预览�
     assert.equal(postTemplarPreview.status, 200);
     assert.equal(JSON.parse(postTemplarPreview.body).command, '!queue vog post-templar m 测试玩家#0123');
 
+    await t.test('SoloRaidsBot 预览和网页发送埃希恩申请时使用短指令并保留 Bungie ID 中的空格', async () => {
+      const login = 'soloraidsbot';
+      const bungieId = '测试 玩家#0123';
+      const command = '!queue vog 5 n 测试 玩家#0123';
+      const atheon = {
+        ...report(), activity: '玻璃拱顶', activityId: 'vaultGlass', activityCode: 'VoG',
+        encounter: '埃希恩', encounterCode: 'Atheon'
+      };
+      for (const frame of [pngFrame(203), pngFrame(204)]) {
+        frames.set(crypto.createHash('sha256').update(frame).digest('hex'), { recognized: true, queueLength: 1, reports: [atheon] });
+        assert.equal((await imageRequest(port, login, frame, { cookie, origin })).status, 200);
+      }
+      const reportId = desktop.buildState().reports.find(item => item.login === login).id;
+      const response = await postJson('/api/queue/preview', { reportId, bungieId });
+      assert.equal(response.status, 200);
+      const preview = JSON.parse(response.body);
+      assert.equal(preview.login, login);
+      assert.equal(preview.command, command);
+
+      const request = { ...preview, bungieId };
+      const oldCommand = `!queue Vault of Glass 5 Atheon N ${bungieId}`;
+      assert.equal((await postJson('/api/queue/web-send', { ...request, command: oldCommand })).status, 409);
+      const webSend = await postJson('/api/queue/web-send', request);
+      assert.equal(webSend.status, 200);
+      assert.deepEqual(JSON.parse(webSend.body), { login, command });
+    });
+
     const autoReadPath = `/api/screen-scan?login=${autoReadChannel}&layout=video&source=live`;
     for (const [index, frame] of [firstA, secondA].entries()) {
       const captured = await httpRequest(port, autoReadPath, 'POST', { Cookie: cookie, Origin: origin, 'Content-Type': 'image/png' }, frame);
