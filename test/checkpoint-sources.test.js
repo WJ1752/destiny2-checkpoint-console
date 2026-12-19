@@ -24,6 +24,7 @@ test('formats verified application commands for all seven default channels', () 
     ['soloraidsbot', 'kingsFall', 'KF', 'Golgoroth', 'N', 'kf 3 n'],
     ['soloraidsbot', 'kingsFall', 'KF', 'Maze', 'M', 'kf maze m'],
     ['soloraidsbot', 'vaultGlass', 'VoG', 'Atheon', 'N', 'vog 5 n'],
+    ['soloraidsbot', 'vowDisciple', 'VotD', 'Caretaker', 'N', 'votd 2 n'],
     ['luckbot9', 'lastWish', 'LW', 'ShuroChi', 'N', 'lw shuro normal'],
     ['destinycheckpoints', 'rootNightmares', 'RoN', 'Nezarec', 'N', 'ron 4 n'],
     ['travelerschosenteam', 'salvationsEdge', 'SE', 'Verity', 'M', 'se 4 m'],
