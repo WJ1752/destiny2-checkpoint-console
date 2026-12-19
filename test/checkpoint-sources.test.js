@@ -21,6 +21,9 @@ test('uses a channel and encounter rule only when the published operands match',
 test('formats verified application commands for all seven default channels', () => {
   const cases = [
     ['d2checkpoints', 'kingsFall', 'KF', 'Golgoroth', 'M', 'kf 3 m'],
+    ['d2checkpoints', 'duality', 'Duality', 'Boss', 'M', 'd boss m'],
+    ['luckbot9', 'pitHeresy', 'PoH', 'Boss', 'N', 'poh boss n'],
+    ['destinycheckpoints', 'shatteredThrone', 'ST', 'Boss', 'N', 'st boss n'],
     ['soloraidsbot', 'kingsFall', 'KF', 'Golgoroth', 'N', 'kf 3 n'],
     ['soloraidsbot', 'kingsFall', 'KF', 'Maze', 'M', 'kf maze m'],
     ['soloraidsbot', 'vaultGlass', 'VoG', 'Atheon', 'N', 'vog 5 n'],
@@ -48,6 +51,46 @@ test('formats verified application commands for all seven default channels', () 
     assert.equal(buildQueueCommand(report, 'Guardian#1234'), `!queue ${command} Guardian#1234`, `${login}/${encounterCode}`);
     assert.equal(buildQueueCommand({ ...report, login: 'unlisted-channel' }, 'Guardian#1234'), null);
   }
+});
+
+test('uses each channel’s own command for the same Shuro Chi checkpoint', () => {
+  const report = { activityId: 'lastWish', activityCode: 'LW', encounterCode: 'ShuroChi', difficultyCode: 'N' };
+  for (const [login, command] of [
+    ['luckbot9', 'lw shuro normal'],
+    ['d2chests', 'lw shuro-chi n'],
+    ['soloraidsbot', 'lw 2 n']
+  ]) {
+    assert.equal(buildQueueCommand({ ...report, login }, 'Guardian#1234'), `!queue ${command} Guardian#1234`, login);
+  }
+});
+
+test('rejects channel-exclusive checkpoints and activities on every other default channel', () => {
+  const cases = [
+    ['soloraidsbot', 'lastWish', 'LW', 'PostShuroChi', 'lw 0 n'],
+    ['soloraidsbot', 'desertPerpetual', 'DesertPerpetual', 'KoregosEAI', 'edp 1 n'],
+    ['d2chests', 'equilibrium', 'Equilibrium', 'Chest2', 'e chest2 n']
+  ];
+  for (const [channel, activityId, activityCode, encounterCode, command] of cases) {
+    for (const login of CHANNELS) {
+      const report = { login, activityId, activityCode, encounterCode, difficultyCode: 'N' };
+      const expected = login === channel ? `!queue ${command} Guardian#1234` : null;
+      assert.equal(buildQueueCommand(report, 'Guardian#1234'), expected, `${login}/${activityId}/${encounterCode}`);
+    }
+  }
+});
+
+test('checks difficulty and encounter against the selected channel before formatting', () => {
+  const command = (login, activityId, activityCode, encounterCode, difficultyCode) =>
+    buildQueueCommand({ login, activityId, activityCode, encounterCode, difficultyCode }, 'Guardian#1234');
+  assert.equal(command('luckbot9', 'vowDisciple', 'VotD', 'Caretaker', 'N'), null);
+  assert.equal(command('luckbot9', 'vowDisciple', 'VotD', 'Caretaker', 'M'), '!queue votd 2 m Guardian#1234');
+  assert.equal(command('destinycheckpoints', 'vowDisciple', 'VotD', 'Caretaker', 'M'), null);
+  assert.equal(command('travelerschosenteam', 'kingsFall', 'KF', 'Warpriest', 'N'), null);
+  assert.equal(command('d2checkpoints', 'vespersHost', 'VH', 'Boss', 'N'), '!queue vh boss n Guardian#1234');
+  assert.equal(command('d2checkpoints', 'vespersHost', 'VH', 'Boss', 'M'), null);
+  assert.equal(command('d2chests', 'kingsFall', 'KF', 'Ships', 'N'), null);
+  assert.equal(command('destiny2checkpoints', 'rootNightmares', 'RoN', 'Nezarec', 'M'), '!queue ron nezarec m Guardian#1234');
+  assert.equal(command('soloraidsbot', 'rootNightmares', 'RoN', 'Nezarec', 'M'), '!queue ron 4 m Guardian#1234');
 });
 
 test('accepts a Bungie name and four digits without admitting extra chat lines', () => {

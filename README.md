@@ -7,7 +7,9 @@ Windows 桌面工具。在本机识别公益频道的直播画面，推荐检查
 1. 解压完整便携包，双击 `D2Checkpoint.exe`。勾选「自动轮询」后，程序会在后台依次读取监测频道，每轮结束约 2 分钟后再读。设置会保留，工作台收起到托盘后仍可轮询。点击「一键读取进度」可随时启动一轮后台读取。取消或中断后，等当前读取停止即可重新开始。
 2. 默认频道为 `d2checkpoints`、`soloraidsbot`、`luckbot9`、`destinycheckpoints`、`travelerschosenteam`、`d2chests` 和 `destiny2checkpoints`。两张不同画面都识别到同一节点后，工作台将其标为已确认；只有部分节点确认时会在同一频道再取样一次。读取会静音播放并等待片头广告结束，单次采集最多等待 45 秒。也可打开单个频道手动识别，或导入浏览器里的直播截图。
 3. 首次使用时点击工作台的「登录 Twitch」，在程序打开的 Twitch 官方网页中完成登录。同一 Windows 用户重启程序或切换频道时会复用仍有效的会话，Twitch 要求重新验证时请在网页中完成。
-4. 输入完整 Bungie ID（例如 `Guardian#1234`），选择活动节点和难度，点击「匹配并发送」。程序会跳过队列已关闭的频道，比较等待估时和队列长度，并在匹配到的频道提交一次申请指令。是否入队以频道机器人回复为准。
+4. 输入完整 Bungie ID（例如 `Guardian#1234`），选择活动节点和难度，点击「匹配并发送」。程序会跳过队列已关闭或没有对应副本、关卡和难度规则的频道，比较等待估时和队列长度，再按目标频道的格式提交一次申请。是否入队以频道机器人回复为准。
+
+七个频道的排队规则保存在 [checkpoint-sources.js](desktop/checkpoint-sources.js)。规则依据[运营方排队助手](https://www.travelerschosen.org/#/queuehelper)、各频道公开表和已有记录整理，随程序更新。直播看板出现新节点时，程序仍可展示识别结果，补充对应频道规则后才能向该频道申请。
 
 便携版通过 Twitch 网页会话发送申请，无需配置 Twitch 开发者应用。分发者也可通过 `D2_TWITCH_CLIENT_ID` 启用可选 API 授权，用于每分钟检查这些频道的公开直播预览。 [Twitch 应用注册](https://dev.twitch.tv/docs/authentication/register-app/) · [直播接口](https://dev.twitch.tv/docs/api/reference/streams#get-streams)
 
